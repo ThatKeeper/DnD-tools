@@ -1,0 +1,11 @@
+{
+  "name": "gestor-de-combate",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Gestor de combate para el DM (reglas de Arkenadia). Sin dependencias ni compilación.",
+  "scripts": {
+    "test": "node --test",
+    "clases": "python3 tools/parse_clases.py ../Clases.md src/js/data/clases.js"
+  }
+}

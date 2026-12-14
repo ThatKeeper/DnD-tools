@@ -79,9 +79,8 @@ const HUD = (() => {
 
 /* Para añadir otra app: HUD.registrar({ id, nombre, desc, color, tecla })
    con assets/<id>_128.png y assets/<id>_256.png */
-HUD.registrar({ id: 'combate', nombre: 'Combate', desc: 'Iniciativa, vida y turnos de cada encuentro.', color: '#c04a4a', tecla: '1' });
+HUD.registrar({ id: 'combate', nombre: 'Combate', desc: 'Turnos, distancias, daño y recargas de cada encuentro.', color: '#c04a4a', tecla: '1' });
 HUD.registrar({ id: 'mapa', nombre: 'Mapa', desc: 'Explora el mundo y marca tus lugares.', color: '#5a9a5a', tecla: '2' });
 HUD.registrar({ id: 'libreta', nombre: 'Libreta', desc: 'Notas de sesión, PNJ y tramas.', color: '#5a74c8', tecla: '3' });
-HUD.registrar({ id: 'personaje', nombre: 'Personajes', desc: 'Explora el archivo, las historias y los vínculos de la campaña.', color: '#d3ad69', tecla: '4', icon: '✦' });
 
 document.querySelector('.item[data-id="inicio"]').addEventListener('click', () => HUD.ir('inicio'));

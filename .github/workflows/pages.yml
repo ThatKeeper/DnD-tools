@@ -28,6 +28,8 @@ jobs:
           cache-dependency-path: Mapa/package-lock.json
       - name: Instalar dependencias del mapa
         run: npm ci --prefix Mapa
+      - name: Probar el gestor de combate
+        run: npm test --prefix Combate
       - name: Compilar el mapa
         run: npm run build --prefix Mapa
       - name: Preparar sitio estatico
@@ -35,7 +37,8 @@ jobs:
           mkdir -p site/Mapa
           cp index.html site/
           cp -R assets Libreta src site/
-          cp -R Personaje site/
+          mkdir -p site/Combate
+          cp -R Combate/index.html Combate/src site/Combate/
           cp -R Mapa/dist/. site/Mapa/
           touch site/.nojekyll
       - name: Configurar GitHub Pages

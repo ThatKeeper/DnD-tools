@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gestor de combate</title>
+<link rel="icon" href="../assets/combate.ico">
+<link rel="stylesheet" href="./src/css/combate.css">
+</head>
+<body>
+<div class="app">
+  <header class="barra" id="barra"></header>
+  <aside class="orden" id="orden" aria-label="Orden de iniciativa"></aside>
+  <main class="campo" id="campo" aria-label="Campo de batalla"></main>
+  <section class="panel" id="panel" aria-label="Panel de acciones"></section>
+</div>
+<div id="modal-root" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+<noscript>El gestor de combate necesita JavaScript.</noscript>
+<script type="module" src="./src/js/main.js"></script>
+</body>
+</html>
