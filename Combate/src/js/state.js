@@ -66,8 +66,7 @@ export function estadoInicial() {
     ronda: 0,
     turno: 0,
     iniciado: false,
-    modoDistancia: 'linea', // 'linea' | 'cuadricula'
-    vista: 'ambos', // 'linea' | 'cuadricula' | 'ambos'
+    modoDistancia: 'cuadricula', // las distancias se miden en el tapete por casillas
     campo: { min: -5, max: 5, minY: -5, maxY: 5 },
     seleccion: null,
     objetivo: null,
@@ -156,6 +155,8 @@ export function migrar(d) {
   const s = { ...base, ...d, campo: { ...base.campo, ...(d?.campo || {}) } };
   s.combatientes = (d?.combatientes || []).map((c) => ({ ...nuevoCombatiente({ ...c, id: undefined }), ...c }));
   s.log = Array.isArray(d?.log) ? d.log.slice(-400) : [];
+  s.modoDistancia = 'cuadricula';
+  delete s.vista;
   return s;
 }
 

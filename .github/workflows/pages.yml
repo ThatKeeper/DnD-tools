@@ -36,7 +36,7 @@ jobs:
         run: |
           mkdir -p site/Mapa
           cp index.html site/
-          cp -R assets Libreta src site/
+          cp -R assets src site/
           mkdir -p site/Combate
           cp -R Combate/index.html Combate/src site/Combate/
           cp -R Mapa/dist/. site/Mapa/

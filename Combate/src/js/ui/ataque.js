@@ -1,7 +1,7 @@
 import { app, update, S } from '../app.js';
 import { esc, chipComando, abrirModal, cerrarModal, num, toast, copiar, iniciales } from './util.js';
 import { porId, activo, statEfectiva, aplicarEstado, quitarEstado, danar, gastarAccion, ponerCd, registrar, tieneEstado, BANDOS, enemigosDe } from '../state.js';
-import { STATS, STAT, STATS_ATAQUE, TIPOS_DANO, TIPOS_DANO_LISTA, ESTADOS, ACCION, distancia, rangoAtaque, resolverAtaque, comandoAtaque, comandoDefensa, comandoDesafio, separarBonos, ZONAS, critDesde } from '../rules.js';
+import { zonaDe, STATS, STAT, STATS_ATAQUE, TIPOS_DANO, TIPOS_DANO_LISTA, ESTADOS, ACCION, distancia, rangoAtaque, resolverAtaque, comandoAtaque, comandoDefensa, comandoDesafio, separarBonos, ZONAS, critDesde } from '../rules.js';
 import { unir, dadoStat, comando } from '../dice.js';
 
 let w = null; // borrador del ataque en curso
@@ -17,7 +17,7 @@ export function abrirAtaque(opciones = {}) {
   const accion = ACCION[opciones.accion || 'atacar'];
   const hab = opciones.habilidad || null;
   const stat = opciones.statFijo || hab?.stat || accion.stat || mejorStat(atk);
-  const objetivo = porId(s, opciones.objetivoId) || porId(s, s.objetivo) || enemigosDe(s, atk).sort((a, b) => distancia(atk.pos, a.pos, s.modoDistancia) - distancia(atk.pos, b.pos, s.modoDistancia))[0];
+  const objetivo = porId(s, opciones.objetivoId) || porId(s, s.objetivo) || enemigosDe(s, atk).sort((a, b) => distancia(atk.pos, a.pos, 'cuadricula') - distancia(atk.pos, b.pos, 'cuadricula'))[0];
   w = {
     atacanteId: atk.id,
     accion: accion.k,
@@ -63,7 +63,7 @@ function calcular(s) {
   const res = w.objetivos.map((o) => {
     const c = porId(s, o.id);
     if (!c) return null;
-    const d = distancia(atk.pos, c.pos, s.modoDistancia);
+    const d = distancia(atk.pos, c.pos, 'cuadricula');
     const rango = rangoAtaque(w.stat, d, { alcanceMagia: atk.alcanceMagia ?? 2, tipoDano: w.tipo });
     const conVal = statEfectiva(c, 'con');
     const bc = separarBonos(c.bonos?.con || '');
@@ -114,55 +114,52 @@ function pintar() {
 
   const html = `
   <header class="m-cab">
-    <div><span class="m-eti">${esc(nombreAccion)}</span><h2>${esc(atk.nombre)} ataca</h2></div>
-    <button class="ico cerrar" data-act="cerrar-modal" aria-label="Cerrar">✕</button>
+    <h2>${esc(atk.nombre)}: ${esc(nombreAccion.toLowerCase())}</h2>
+    <button class="ico cerrar" data-act="cerrar-modal" aria-label="Cerrar">×</button>
   </header>
   <div class="ataque">
-    <section class="a-col atacante" style="--bando:${(BANDOS[atk.bando] || BANDOS.neutral).color}">
-      <h3><span class="av">${iniciales(atk.nombre)}</span> Atacante</h3>
-      <label class="lbl">Stat de ataque</label>
-      <div class="stats-sel">${STATS_ATAQUE.map((k) => `<button class="stat-b ${w.stat === k ? 'on' : ''}" style="--c:${STAT[k].color}" data-w="stat" data-v="${k}" title="${STAT[k].nombre}"><b>${STAT[k].abbr}</b><span>${statEfectiva(atk, k)}</span></button>`).join('')}</div>
-      <label class="lbl">Tipo de daño</label>
-      <div class="tipos-sel">
-        ${[...new Set([...(atk.tiposDano || []), w.tipo])].map((k) => `<button class="tipo-b ${w.tipo === k ? 'on' : ''}" style="--c:${TIPOS_DANO[k].color}" data-w="tipo" data-v="${k}">${TIPOS_DANO[k].icono} ${TIPOS_DANO[k].nombre}</button>`).join('')}
-        <select data-w="tipo" aria-label="Otro tipo de daño"><option value="">Otro…</option>${TIPOS_DANO_LISTA.map((t) => `<option value="${t.k}">${t.icono} ${t.nombre}</option>`).join('')}</select>
-      </div>
-      <p class="mini-desc">${esc(tipoInfo.desc)}</p>
-      ${w.tipo === 'debilitante' ? `<label class="lbl">Stat que debilita</label><select data-w="statDebilita">${STATS.map((x) => `<option value="${x.k}" ${w.statDebilita === x.k ? 'selected' : ''}>${x.nombre}</option>`).join('')}</select>` : ''}
-      <label class="lbl" for="w-bonos">Bonos (dados y fijos, sintaxis Rollem)</label>
-      <input id="w-bonos" data-w="bonosTxt" value="${esc(w.bonosTxt)}" placeholder="p. ej. 1d5+3" autocomplete="off">
-      <div class="modos">
-        ${[
-          ['normal', 'Normal'],
-          ['sacrificio', 'Sacrificio'],
-          ['sigilo', 'Desde sigilo'],
-        ]
-          .map(([k, t]) => `<label class="modo ${w.modo === k ? 'on' : ''}"><input type="radio" name="modo" data-w="modo" value="${k}" ${w.modo === k ? 'checked' : ''}> ${t}</label>`)
-          .join('')}
-        <label class="modo ${w.area ? 'on' : ''}"><input type="checkbox" data-w="area" ${w.area ? 'checked' : ''}> En área</label>
-      </div>
-      <div class="tirada">
-        ${chipComando(cmdAtk, { destino: '#w-nat|#w-tot', etiqueta: 'Ataque' })}
-        <div class="dos-inputs">
-          <label>Dado de ${STAT[w.stat].abbr}<input id="w-nat" type="number" data-w="natural" value="${esc(w.natural)}" placeholder="natural" inputmode="numeric"></label>
-          <label>Total<input id="w-tot" type="number" data-w="total" value="${esc(w.total)}" placeholder="total" inputmode="numeric"></label>
+    <div class="a-form">
+      <section class="a-paso" style="--tinta:${(BANDOS[atk.bando] || BANDOS.neutral).color}">
+        <h3>Ataque</h3>
+        <div class="stats-sel" role="radiogroup" aria-label="Estadística">${STATS_ATAQUE.map((k) => `<button class="stat-b ${w.stat === k ? 'on' : ''}" role="radio" aria-checked="${w.stat === k}" data-w="stat" data-v="${k}"><span>${STAT[k].nombre}</span><b>${statEfectiva(atk, k)}</b></button>`).join('')}</div>
+        <label class="fila-campo">Tipo de daño
+          <select data-w="tipo">${TIPOS_DANO_LISTA.map((t) => `<option value="${t.k}" ${w.tipo === t.k ? 'selected' : ''}>${t.nombre}${(atk.tiposDano || []).includes(t.k) ? ' (suyo)' : ''}</option>`).join('')}</select>
+        </label>
+        <p class="nota">${esc(tipoInfo.desc)}</p>
+        <div class="tirada">
+          ${chipComando(cmdAtk, { destino: '#w-nat|#w-tot' })}
+          <div class="dos-inputs">
+            <label>Dado de ${STAT[w.stat].nombre}<input id="w-nat" type="number" data-w="natural" value="${esc(w.natural)}" inputmode="numeric"></label>
+            <label>Total<input id="w-tot" type="number" data-w="total" value="${esc(w.total)}" inputmode="numeric"></label>
+          </div>
+          <p class="nota">Crítico con ${valorStat > 1 ? critDesde(valorStat) : '–'} o más en el dado (1d${valorStat}). Con un 1 es fallo crítico.</p>
+          ${ciego ? `<div class="alerta">Está cegado: tras atacar tira ${chipComando('1d10', { destino: '#w-ceg|#w-ceg' })}<input id="w-ceg" type="number" data-w="ceguera" value="${esc(w.ceguera)}" class="corto" aria-label="Resultado del 1d10"> Con 1 el ataque falla.</div>` : ''}
         </div>
-        <p class="pista">Crítico con ${valorStat > 1 ? critDesde(valorStat) : '–'}+ en el dado de ${STAT[w.stat].abbr} (1d${valorStat}). Un 1 natural es fallo crítico.</p>
-        ${ciego ? `<div class="aviso">✺ Está cegado: tras atacar tira ${chipComando('1d10', { destino: '#w-ceg|#w-ceg' })} <input id="w-ceg" type="number" data-w="ceguera" value="${esc(w.ceguera)}" class="corto" placeholder="1d10"> (con 1 falla, salvo en área)</div>` : ''}
-      </div>
-    </section>
+        <details class="desplegable" ${w.modo !== 'normal' || w.area || (w.bonosTxt && w.bonosTxt !== bonosDe(atk, w.stat, w.habilidad)) ? 'open' : ''}>
+          <summary>Bonos y modo de ataque</summary>
+          <label class="fila-campo" for="w-bonos">Bonos al dado (sintaxis de Rollem)<input id="w-bonos" data-w="bonosTxt" value="${esc(w.bonosTxt)}" placeholder="1d5+3" autocomplete="off"></label>
+          <div class="modos" role="radiogroup" aria-label="Modo">
+            ${[
+              ['normal', 'Normal'],
+              ['sacrificio', 'Sacrificio'],
+              ['sigilo', 'Desde sigilo'],
+            ]
+              .map(([k, t]) => `<label class="modo ${w.modo === k ? 'on' : ''}"><input type="radio" name="modo" data-w="modo" value="${k}" ${w.modo === k ? 'checked' : ''}> ${t}</label>`)
+              .join('')}
+            <label class="modo ${w.area ? 'on' : ''}"><input type="checkbox" data-w="area" ${w.area ? 'checked' : ''}> En área</label>
+          </div>
+          ${w.tipo === 'debilitante' ? `<label class="fila-campo">Estadística que debilita<select data-w="statDebilita">${STATS.map((x) => `<option value="${x.k}" ${w.statDebilita === x.k ? 'selected' : ''}>${x.nombre}</option>`).join('')}</select></label>` : ''}
+        </details>
+      </section>
 
-    <section class="a-col defensores">
-      <h3>🎯 Objetivo${w.objetivos.length > 1 ? 's' : ''}</h3>
       ${res.map((x, i) => (x ? bloqueObjetivo(s, x, i) : '')).join('')}
       <div class="add-obj">
-        <select data-w="addObjetivo" aria-label="Añadir objetivo"><option value="">＋ Añadir objetivo…</option>${candidatos.map((c) => `<option value="${c.id}">${esc(c.nombre)} · ${distancia(atk.pos, c.pos, s.modoDistancia)} m</option>`).join('')}</select>
-        ${w.tipo === 'sismico' ? '<button class="btn mini" data-w="sismo">Todos los enemigos a &lt;3 m</button>' : ''}
-        ${w.tipo === 'carnifice' ? '<span class="pista">Carnífice: hasta 2 objetivos con el mismo dado.</span>' : ''}
+        <select data-w="addObjetivo" aria-label="Añadir objetivo"><option value="">${w.objetivos.length ? 'Añadir otro objetivo' : 'Elegir objetivo'}</option>${candidatos.map((c) => `<option value="${c.id}">${esc(c.nombre)}, a ${distancia(atk.pos, c.pos, 'cuadricula')} m</option>`).join('')}</select>
+        ${w.tipo === 'sismico' ? '<button class="btn sutil" data-w="sismo">Todos los enemigos a menos de 3 m</button>' : ''}
       </div>
-    </section>
+    </div>
 
-    <section class="a-col resultado" id="w-resultado">${resultadoHtml(s)}</section>
+    <section class="a-res" id="w-resultado" aria-live="polite">${resultadoHtml(s)}</section>
   </div>`;
   const modal = document.querySelector('#modal-root .modal.modal-ataque') ? document.querySelector('#modal-root .modal') : abrirModal('', { clase: 'modal-ataque', alCerrar: () => (w = null) });
   const foco = document.activeElement?.id;
@@ -180,97 +177,97 @@ function bloqueObjetivo(s, x, i) {
   const cmdDef = comandoDefensa(conVal, [...bc.dados, bc.fijo ? `+${bc.fijo}` : '']);
   const cmdEsq = comandoDesafio(statEfectiva(c, 'des'));
   const bloqueos = [];
-  if (c.sobrearmadura > 0) bloqueos.push(`🛡 Sobrearmadura ${c.sobrearmadura}: no se defiende, el daño va a la sobrearmadura.`);
+  if (c.sobrearmadura > 0) bloqueos.push(`Tiene ${c.sobrearmadura} de sobrearmadura: no se defiende y el daño va a ella.`);
   if (tieneEstado(c, 'sinDefensa')) bloqueos.push('Usó Ataque de Sacrificio: no defiende este golpe.');
   if (tieneEstado(c, 'expuesto')) bloqueos.push('Expuesto: este golpe cuenta como Sacrificio.');
-  c.estados.filter((e) => e.defensaPct).forEach((e) => bloqueos.push(`${e.icono} ${e.nombre}: defensa ${e.defensaPct}%.`));
+  c.estados.filter((e) => e.defensaPct).forEach((e) => bloqueos.push(`${e.nombre}: defensa ${e.defensaPct}%.`));
   const esqBloq = c.cds.esquive?.turnos > 0 ? `Esquive en CD (${c.cds.esquive.turnos})` : c.turno?.defensiva ? 'Ya usó su Acción Defensiva' : w.area || w.modo === 'sigilo' ? 'No se puede esquivar en área ni sigilo' : '';
-  return `<div class="obj" style="--bando:${b.color}">
+  return `<section class="a-paso obj" style="--tinta:${b.color}">
     <div class="obj-cab">
-      <span class="av">${iniciales(c.nombre)}</span>
-      <div><strong>${esc(c.nombre)}</strong><small>${c.vida}/${c.vidaMax} PV${c.sobrearmadura ? ` · 🛡${c.sobrearmadura}` : ''} · CON ${conVal}${c.reduccion ? ` · −${c.reduccion} daño` : ''}</small></div>
-      <span class="badge-rango ${rango.ok ? 'ok' : 'mal'}" style="--z:${z.color}" title="${esc(rango.aviso || '')}">${d} m · ${rango.ok ? z.corto : 'fuera'}</span>
-      <button class="ico" data-w="quitarObjetivo" data-i="${i}" title="Quitar objetivo" aria-label="Quitar objetivo">✕</button>
+      <h3>Defensa de ${esc(c.nombre)}</h3>
+      <span class="rango ${rango.ok ? zonaDe(d) : 'fuera'}" title="${esc(rango.aviso || '')}">${d} m, ${rango.ok ? z.nombre.toLowerCase() : 'fuera de rango'}</span>
+      <button class="ico" data-w="quitarObjetivo" data-i="${i}" title="Quitar objetivo" aria-label="Quitar objetivo">×</button>
     </div>
-    ${rango.aviso ? `<p class="aviso ${rango.ok ? '' : 'mal'}">${esc(rango.aviso)}</p>` : ''}
-    ${rango.avisoTipo ? `<p class="aviso mal">${esc(rango.avisoTipo)}</p>` : ''}
-    ${rango.desafio ? `<div class="aviso">🎯 ${chipComando(comandoDesafio(statEfectiva(porId(s, w.atacanteId), 'des'), { desventaja: true }), { etiqueta: `Desafío ${rango.desafio.dificultad}` })} <label class="chk"><input type="checkbox" data-w="largaOk" ${w.largaOk ? 'checked' : ''}> Lo superó (gasta la Acción Menor)</label></div>` : ''}
-    ${bloqueos.map((t) => `<p class="aviso">${esc(t)}</p>`).join('')}
-    <div class="reacciones" role="radiogroup" aria-label="Reacción de ${esc(c.nombre)}">
+    <p class="nota">${c.vida} de ${c.vidaMax} PV, Constitución ${conVal}${c.reduccion ? `, reduce ${c.reduccion} de daño` : ''}.</p>
+    ${rango.aviso ? `<p class="alerta ${rango.ok ? 'suave' : ''}">${esc(rango.aviso)}</p>` : ''}
+    ${rango.avisoTipo ? `<p class="alerta">${esc(rango.avisoTipo)}</p>` : ''}
+    ${rango.desafio ? `<div class="alerta suave">${chipComando(comandoDesafio(statEfectiva(porId(s, w.atacanteId), 'des'), { desventaja: true }), { etiqueta: `Desafío ${rango.desafio.dificultad}` })} <label class="chk"><input type="checkbox" data-w="largaOk" ${w.largaOk ? 'checked' : ''}> Lo superó (gasta la Acción Menor)</label></div>` : ''}
+    ${bloqueos.map((t) => `<p class="alerta suave">${esc(t)}</p>`).join('')}
+    <div class="segmento" role="radiogroup" aria-label="Reacción de ${esc(c.nombre)}">
       ${[
-        ['defender', '🛡 Defender'],
-        ['esquivar', '💨 Esquivar'],
-        ['nada', '✕ Sin defensa'],
+        ['defender', 'Defender'],
+        ['esquivar', 'Esquivar'],
+        ['nada', 'Sin defensa'],
       ]
-        .map(([k, t]) => `<button class="reac ${o.reaccion === k ? 'on' : ''}" data-w="reaccion" data-i="${i}" data-v="${k}" ${k === 'esquivar' && esqBloq ? `disabled title="${esc(esqBloq)}"` : ''}>${t}</button>`)
+        .map(([k, t]) => `<button class="${o.reaccion === k ? 'on' : ''}" aria-pressed="${o.reaccion === k}" data-w="reaccion" data-i="${i}" data-v="${k}" ${k === 'esquivar' && esqBloq ? `disabled title="${esc(esqBloq)}"` : ''}>${t}</button>`)
         .join('')}
     </div>
     ${
       o.reaccion === 'defender'
         ? `<div class="tirada">
-      ${chipComando(cmdDef, { destino: `#o${i}-nat|#o${i}-tot`, etiqueta: 'Defensa' })}
+      ${chipComando(cmdDef, { destino: `#o${i}-nat|#o${i}-tot` })}
       <div class="dos-inputs">
-        <label>Dado de CON<input id="o${i}-nat" type="number" data-o="natural" data-i="${i}" value="${esc(o.natural)}" placeholder="natural"></label>
-        <label>Total<input id="o${i}-tot" type="number" data-o="total" data-i="${i}" value="${esc(o.total)}" placeholder="total"></label>
+        <label>Dado de Constitución<input id="o${i}-nat" type="number" data-o="natural" data-i="${i}" value="${esc(o.natural)}" ></label>
+        <label>Total<input id="o${i}-tot" type="number" data-o="total" data-i="${i}" value="${esc(o.total)}"></label>
       </div>
-      ${absoluta ? `<div class="aviso">🛡 Defensa absoluta: suma su dado de ${STAT[statAbs].nombre}. ${chipComando(dadoStat(statEfectiva(c, statAbs)), { destino: `#o${i}-abs|#o${i}-abs` })}<input id="o${i}-abs" class="corto" type="number" data-o="extraAbs" data-i="${i}" value="${esc(o.extraAbs)}" placeholder="+"></div>` : ''}
+      ${absoluta ? `<div class="alerta suave">Defensa absoluta: suma su dado de ${STAT[statAbs].nombre}. ${chipComando(dadoStat(statEfectiva(c, statAbs)), { destino: `#o${i}-abs|#o${i}-abs` })}<input id="o${i}-abs" class="corto" type="number" data-o="extraAbs" data-i="${i}" value="${esc(o.extraAbs)}" aria-label="Dado extra"></div>` : ''}
     </div>`
         : o.reaccion === 'esquivar'
           ? `<div class="tirada">
-      ${chipComando(cmdEsq, { destino: `#o${i}-enat|#o${i}-etot`, etiqueta: 'Esquive (dif. 15)' })}
+      ${chipComando(cmdEsq, { destino: `#o${i}-enat|#o${i}-etot`, etiqueta: 'Esquive' })}
       <div class="dos-inputs">
-        <label>Dado d20<input id="o${i}-enat" type="number" data-o="esqNat" data-i="${i}" value="${esc(o.esqNat)}" placeholder="natural"></label>
-        <label>Total<input id="o${i}-etot" type="number" data-o="esqTot" data-i="${i}" value="${esc(o.esqTot)}" placeholder="total"></label>
+        <label>Dado d20<input id="o${i}-enat" type="number" data-o="esqNat" data-i="${i}" value="${esc(o.esqNat)}"></label>
+        <label>Total<input id="o${i}-etot" type="number" data-o="esqTot" data-i="${i}" value="${esc(o.esqTot)}"></label>
       </div>
-      <p class="pista">1: +50% · 2–5: 75% · 6–10: 50% · 11–14: 25% · 15+: esquiva. Gasta su Acción Defensiva (CD 1).</p>
+      <p class="nota">Con 15 o más esquiva. Con 11–14 recibe el 25 %, con 6–10 el 50 %, con 2–5 el 75 % y con 1 el 150 %. Gasta su Acción Defensiva (CD 1).</p>
     </div>`
-          : '<p class="pista">Recibe el golpe como Sacrificio (sin restar defensa).</p>'
+          : '<p class="nota">Recibe el golpe como Sacrificio, sin restar defensa.</p>'
     }
-  </div>`;
+  </section>`;
 }
 
 function resultadoHtml(s) {
   const { atk, listo, res } = calcular(s);
-  if (!listo) return `<div class="res-vacio"><div class="dado-grande">🎲</div><p>Introduce la tirada de ataque (o pulsa 🎲 para tirar aquí) y las defensas.</p></div>`;
+  if (!listo) return `<div class="res-vacio"><p>Escribe lo que salió en Rollem o pulsa el dado de cada comando para tirar aquí.</p><p>El resultado aparecerá en este lado.</p></div>`;
   const bloques = res
     .filter(Boolean)
     .map((x, i) => {
       const { c, r } = x;
-      if (!r) return `<div class="res-obj pendiente"><h4>${esc(c.nombre)}</h4><p class="pista">Falta la tirada de ${x.o.reaccion === 'esquivar' ? 'esquive' : 'defensa'}.</p></div>`;
+      if (!r) return `<div class="res-obj pendiente"><h4>${esc(c.nombre)}</h4><p class="nota">Falta la tirada de ${x.o.reaccion === 'esquivar' ? 'esquive' : 'defensa'}.</p></div>`;
       const vidaTras = Math.max(0, c.vida - r.danoVida);
       const saTras = Math.max(0, c.sobrearmadura - r.danoSobrearmadura);
       const efectos = r.efectos.map((e, k) => {
         const key = `${i}:${k}`;
-        if (e.nota) return `<li class="nota">ℹ ${esc(e.nota)}</li>`;
-        if (e.noCurable) return `<li><label class="chk"><input type="checkbox" data-w="efecto" data-k="${key}" ${w.efectosOff[key] ? '' : 'checked'}> ⚗ ${e.noCurable} de daño no curable hasta la siguiente ronda</label></li>`;
+        if (e.nota) return `<li class="nota">${esc(e.nota)}</li>`;
+        if (e.noCurable) return `<li><label class="chk"><input type="checkbox" data-w="efecto" data-k="${key}" ${w.efectosOff[key] ? '' : 'checked'}> ${e.noCurable} de daño no curable hasta la siguiente ronda</label></li>`;
         const est = ESTADOS[e.estado];
         const cdAct = e.cd && atk.cds[`efecto:${e.tipo}`]?.turnos > 0 ? atk.cds[`efecto:${e.tipo}`].turnos : 0;
         const bloqueadoSA = c.sobrearmadura - r.danoSobrearmadura > 0 && !est.sobrearmadura;
         const off = cdAct || bloqueadoSA;
         const marcado = !off && !w.efectosOff[key];
         return `<li class="${off ? 'off' : ''}"><label class="chk"><input type="checkbox" data-w="efecto" data-k="${key}" ${marcado ? 'checked' : ''} ${off ? 'disabled' : ''}>
-          <span class="chip-e" style="--c:${est.color}">${est.icono}</span> ${esc(est.nombre)}${est.turnos ? ` · ${est.turnos} t` : ''}${e.estado === 'debilitado' ? ` (${STAT[e.stat]?.abbr})` : ''}
+          <span class="marca-c" style="--c:${est.color}"></span>${esc(est.nombre)}${est.turnos ? `, ${est.turnos} turnos` : ''}${e.estado === 'debilitado' ? ` (${STAT[e.stat]?.abbr})` : ''}
           ${cdAct ? `<em>recarga ${cdAct} t</em>` : bloqueadoSA ? '<em>la sobrearmadura lo evita</em>' : e.cd ? `<em>CD ${e.cd}</em>` : ''}</label></li>`;
       });
       return `<div class="res-obj ${r.impacta ? 'impacta' : 'falla'} ${r.critico ? 'critico' : ''}">
         <h4>${esc(c.nombre)}</h4>
         <div class="dano-grande">${r.esquivado ? '<span class="esquiva">¡Esquiva!</span>' : r.falloCritico ? '<span class="pifia">Fallo crítico</span>' : r.danoSobrearmadura ? `<b>${r.danoSobrearmadura}</b><small>a la sobrearmadura${r.dano > r.danoSobrearmadura ? ` · se rompe (${r.dano - r.danoSobrearmadura} se pierde)` : ''}</small>` : r.dano > 0 ? `<b>${r.dano}</b><small>de daño</small>` : '<span class="nada">Sin daño</span>'}
-          ${r.critico && r.impacta ? '<i class="sello-crit">CRÍTICO</i>' : ''}</div>
+          ${r.critico && r.impacta ? '<i class="sello-crit">Crítico</i>' : ''}</div>
         <ol class="pasos">${r.pasos.map((p) => `<li><span>${esc(p.label)}</span><b>${esc(p.valor)}</b></li>`).join('')}</ol>
-        ${r.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
-        ${r.impacta ? `<p class="tras">${c.vida} → <b>${vidaTras}</b> PV${c.sobrearmadura ? ` · 🛡 ${c.sobrearmadura} → ${saTras}` : ''}${vidaTras === 0 && c.vida > 0 ? (c.reglaCaida ? ' · 💀 cae' : ' · ☠ derrotado') : ''}</p>` : ''}
+        ${r.avisos.map((a) => `<p class="alerta suave">${esc(a)}</p>`).join('')}
+        ${r.impacta ? `<p class="tras">${c.vida} → <b>${vidaTras}</b> PV${c.sobrearmadura ? `, sobrearmadura ${c.sobrearmadura} → ${saTras}` : ''}${vidaTras === 0 && c.vida > 0 ? (c.reglaCaida ? '. Cae.' : '. Derrotado.') : ''}</p>` : ''}
         ${efectos.length ? `<ul class="efectos">${efectos.join('')}</ul>` : ''}
-        ${r.defensorPierdeTurno ? '<p class="aviso mal">⏭ El defensor pierde su siguiente turno.</p>' : ''}
+        ${r.defensorPierdeTurno ? '<p class="alerta">El defensor pierde su siguiente turno.</p>' : ''}
       </div>`;
     })
     .join('');
   const algun = res.some((x) => x?.r);
   const fallo = res.find((x) => x?.r?.falloCritico);
   return `${bloques}
-    ${fallo ? `<p class="aviso mal">⏭ ${esc(atk.nombre)} pierde su próximo turno por el retroceso.</p>` : ''}
+    ${fallo ? `<p class="alerta">${esc(atk.nombre)} pierde su próximo turno por el retroceso.</p>` : ''}
     <div class="res-btns">
-      <button class="btn ghost" data-w="discord" ${algun ? '' : 'disabled'}>⧉ Copiar para Discord</button>
-      <button class="btn primario" data-w="aplicar" ${algun ? '' : 'disabled'}>Aplicar resultado ⏎</button>
+      <button class="btn sutil" data-w="discord" ${algun ? '' : 'disabled'}>Copiar para Discord</button>
+      <button class="btn primario" data-w="aplicar" ${algun ? '' : 'disabled'}>Aplicar resultado</button>
     </div>`;
 }
 
@@ -358,7 +355,7 @@ function conectar(modal) {
     if (k === 'sismo') {
       const s = S();
       const atk = porId(s, w.atacanteId);
-      for (const c of enemigosDe(s, atk)) if (distancia(atk.pos, c.pos, s.modoDistancia) < 3 && !w.objetivos.some((o) => o.id === c.id)) w.objetivos.push(nuevoObjetivo(c));
+      for (const c of enemigosDe(s, atk)) if (distancia(atk.pos, c.pos, 'cuadricula') < 3 && !w.objetivos.some((o) => o.id === c.id)) w.objetivos.push(nuevoObjetivo(c));
       w.area = true;
       return pintar();
     }

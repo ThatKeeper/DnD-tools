@@ -4,7 +4,7 @@ import { porId, activo, statEfectiva, aplicarEstado, quitarEstado, danar, curar,
 import { ACCION, ESTADOS, STAT, STATS, comandoDesafio, dificultadEscape, metrosArrojar, resolverDesafio, distancia, TIPOS_ACCION, DIFICULTADES } from '../rules.js';
 import { unir, dadoStat, roundHalfUp } from '../dice.js';
 import { abrirAtaque } from './ataque.js';
-import { fmtPos } from './campo.js';
+import { fmtPos } from './mesa.js';
 
 const sujeto = (id) => porId(S(), id) || activo(S()) || porId(S(), S().seleccion);
 
@@ -19,7 +19,7 @@ export function usarAccion(key, id) {
     case 'ataque':
       return abrirAtaque({ atacanteId: c.id, accion: a.k });
     case 'movimiento':
-      return modalMovimiento(c, a);
+      return abrirMovimiento(c, a.k);
     case 'simple':
       return a.k === 'atrapar' ? modalAtrapar(c) : accionSimple(c, a);
     case 'curar':
@@ -74,47 +74,65 @@ function accionSimple(c, a) {
 
 /* ---------- Movimiento ---------- */
 
-function modalMovimiento(c, a) {
+/** Moverse: una sola ventana para Caminar, Acercar y Alejar. */
+export function abrirMovimiento(c, inicial = null) {
   const s = S();
   const cerca = masCercano(s, c);
   const esCazador = (c.clases || []).some((k) => k.clase === 'cazador' && k.tier >= 2);
-  const html = `${cabecera(a.nombre, c.nombre)}
+  let k = inicial || 'caminar';
+  let sentido = 'acercar';
+  const pintar = () => {
+    const a = ACCION[k];
+    const motivo = bloqueoAccion(c, a);
+    return `${cabecera(`Mover a ${c.nombre}`)}
   <div class="m-cuerpo">
-    ${infoAccion(a)}
-    <p>${cerca ? `Enemigo más cercano: <b>${esc(cerca.c.nombre)}</b> a <b>${cerca.d} m</b>. El movimiento siempre es relativo a él.` : 'No hay enemigos: se moverá libremente por la línea.'}</p>
-    ${
-      a.k === 'caminar'
-        ? `<div class="reacciones"><button class="reac on" data-sentido="acercar">⇥ Acercarse</button><button class="reac" data-sentido="alejar">⇤ Alejarse</button></div>`
-        : `<div class="tirada">${chipComando(a.dado, { destino: '#mv-n|#mv-n', etiqueta: 'Metros' })}<label>Metros<input id="mv-n" type="number" min="0" value="" placeholder="1d2"></label></div>`
-    }
-    <details class="mods"><summary>Bonos y penalizadores de movimiento</summary>
-      <label>${a.k === 'caminar' ? 'Bono fijo (solo Caminar)' : 'Multiplicador (solo Acercar/Alejar)'}<input id="mv-mod" type="number" value="${a.k === 'caminar' ? 0 : 1}"></label>
-      <p class="pista">Solo se puede usar un bono a la vez. Un debuff puede aplicar a cualquier movimiento si lo indica.</p>
+    <p>${cerca ? `El enemigo más cercano es ${esc(cerca.c.nombre)}, a ${cerca.d} m. Todo movimiento cuenta respecto a él.` : 'No hay enemigos en el tapete.'}</p>
+    <div class="elige" role="radiogroup" aria-label="Tipo de movimiento">
+      ${['caminar', 'acercar', 'alejar']
+        .map((x) => {
+          const ac = ACCION[x];
+          const mot = bloqueoAccion(c, ac);
+          return `<button class="elige-op ${k === x ? 'on' : ''} ${mot ? 'bloq' : ''}" role="radio" aria-checked="${k === x}" data-mk="${x}"><b>${ac.nombre}</b><span>${x === 'caminar' ? '1 m' : '1d2 m'}, ${TIPOS_ACCION[ac.tipo].nombre.toLowerCase()}${ac.cd ? `, CD ${ac.cd}` : ''}</span>${mot ? `<small>${esc(mot)}</small>` : ''}</button>`;
+        })
+        .join('')}
+    </div>
+    ${k === 'caminar' ? `<div class="elige dos" role="radiogroup" aria-label="Dirección"><button class="elige-op ${sentido === 'acercar' ? 'on' : ''}" data-sentido="acercar"><b>Acercarse</b></button><button class="elige-op ${sentido === 'alejar' ? 'on' : ''}" data-sentido="alejar"><b>Alejarse</b></button></div>` : `<div class="tirada">${chipComando(a.dado, { destino: '#mv-n|#mv-n', etiqueta: 'Metros' })}<label>Metros que salieron<input id="mv-n" type="number" min="0" inputmode="numeric"></label></div>`}
+    <details class="desplegable"><summary>Bonos de movimiento</summary>
+      <label>${k === 'caminar' ? 'Metros extra (solo Caminar)' : 'Multiplicador (solo Acercar y Alejar)'}<input id="mv-mod" type="number" value="${k === 'caminar' ? 0 : 1}"></label>
+      <p class="nota">Solo se aplica un bono a la vez.</p>
     </details>
-    ${a.k === 'alejar' && esCazador ? '<label class="chk"><input type="checkbox" id="mv-menor" checked> Combate Distante: usar la Acción Menor</label>' : ''}
+    ${k === 'alejar' && esCazador ? '<label class="chk"><input type="checkbox" id="mv-menor" checked> Combate Distante: usa la Acción Menor</label>' : ''}
+    ${motivo ? `<p class="alerta">${esc(motivo)}. Puedes hacerlo igualmente.</p>` : ''}
   </div>
   <footer class="m-pie">
-    <button class="btn ghost" data-mv="colocar">Elegir casilla en el campo</button>
-    <button class="btn primario" data-mv="auto">Mover automáticamente</button>
+    <button class="btn sutil" data-mv="colocar">Elegir la casilla</button>
+    <button class="btn primario" data-mv="auto">Moverlo</button>
   </footer>`;
-  const m = abrirModal(html, { clase: 'estrecho' });
-  let sentido = a.sentido || 'acercar';
+  };
+  const m = abrirModal(pintar(), { clase: 'estrecho' });
   m.addEventListener('click', (e) => {
+    const op = e.target.closest('[data-mk]');
+    if (op) {
+      k = op.dataset.mk;
+      m.innerHTML = pintar();
+      return;
+    }
     const sb = e.target.closest('[data-sentido]');
     if (sb) {
       sentido = sb.dataset.sentido;
-      m.querySelectorAll('[data-sentido]').forEach((b) => b.classList.toggle('on', b === sb));
+      m.innerHTML = pintar();
       return;
     }
     const b = e.target.closest('[data-mv]');
     if (!b) return;
+    const a = ACCION[k];
     let metros = a.metros ?? num(m.querySelector('#mv-n')?.value, NaN);
-    if (!Number.isFinite(metros)) return toast('Escribe los metros que salieron en el 1d2', { tipo: 'aviso' });
-    const mod = num(m.querySelector('#mv-mod')?.value, a.k === 'caminar' ? 0 : 1);
-    metros = a.k === 'caminar' ? metros + mod : metros * mod;
+    if (!Number.isFinite(metros)) return toast('Escribe los metros que salieron en el 1d2 o pulsa el dado', { tipo: 'aviso' });
+    const mod = num(m.querySelector('#mv-mod')?.value, k === 'caminar' ? 0 : 1);
+    metros = k === 'caminar' ? metros + mod : metros * mod;
     const tipo = m.querySelector('#mv-menor')?.checked ? 'menor' : a.tipo;
     cerrarModal();
-    app.ui.mover = { id: c.id, metros, accion: a.k, sentido, tipo };
+    app.ui.mover = { id: c.id, metros, accion: k, sentido: a.sentido || sentido, tipo };
     if (b.dataset.mv === 'auto') completarMovimiento(null);
     else app.render();
   });
@@ -132,7 +150,7 @@ export function completarMovimiento(pos) {
     if (pos) {
       const cerca = masCercano(s, c);
       if (cerca && m.sentido) {
-        const dNueva = distancia(pos, cerca.c.pos, s.modoDistancia);
+        const dNueva = distancia(pos, cerca.c.pos, 'cuadricula');
         if (m.sentido === 'acercar' && dNueva > cerca.d) toast('Ojo: esa casilla le aleja del enemigo más cercano', { tipo: 'aviso' });
         if (m.sentido === 'alejar' && dNueva < cerca.d) toast('Ojo: esa casilla le acerca al enemigo más cercano', { tipo: 'aviso' });
       }
@@ -162,7 +180,7 @@ function modalConsumir(c) {
       <label>Cura (PV o dados)<input id="cs-cura" placeholder="p. ej. 2d6+4"></label>
       <label>Sobrearmadura<input id="cs-sa" type="number" placeholder="0"></label>
     </div>
-    <p class="pista">Si escribes dados, se tiran aquí y se muestra el comando en el registro.</p>
+    <p class="nota">Si escribes dados, se tiran aquí y se muestra el comando en el registro.</p>
   </div>
   <footer class="m-pie"><button class="btn primario" id="cs-ok">Consumir</button></footer>`;
   const m = abrirModal(html, { clase: 'estrecho' });
@@ -209,7 +227,7 @@ function modalSanar(c) {
   <div class="m-cuerpo">${infoAccion(a)}
     <label>Objetivo ${selectAliados(c)}</label>
     <div class="tirada">${chipComando(expr, { destino: '#sn-t|#sn-t', etiqueta: 'Carisma + Destreza' })}<label>Total<input id="sn-t" type="number"></label></div>
-    <p class="pista">Cura la mitad del resultado (se redondea .5 hacia arriba).</p>
+    <p class="nota">Cura la mitad del resultado (se redondea .5 hacia arriba).</p>
   </div>
   <footer class="m-pie"><button class="btn primario" id="sn-ok">Sanar</button></footer>`;
   const m = abrirModal(html, { clase: 'estrecho' });
@@ -292,7 +310,7 @@ function modalSigilo(c) {
       <option value="5">Sencillo · 5</option><option value="10" selected>Regular · 10</option><option value="15">Difícil · 15</option><option value="20">Legendario · 20</option>
     </select></label>
     ${bloqueDesafio(c, 'int')}
-    <p class="pista">Solo si hay dónde esconderse. Al fallar, CD 2. El CD de 3 empieza al salir del sigilo.</p>
+    <p class="nota">Solo si hay dónde esconderse. Al fallar, CD 2. El CD de 3 empieza al salir del sigilo.</p>
   </div>
   <footer class="m-pie"><button class="btn primario" id="sg-ok">Resolver</button></footer>`;
   const m = abrirModal(html, { clase: 'estrecho' });
@@ -355,9 +373,9 @@ function modalArrojar(c) {
   <div class="m-cuerpo">${infoAccion(a)}
     <label>Stat del objeto<select id="ar-stat">${STATS.map((x) => `<option value="${x.k}" ${x.k === 'des' ? 'selected' : ''}>${x.nombre}</option>`).join('')}</select></label>
     ${bloqueDesafio(c, 'des', { etiqueta: 'Desafío (distancia recorrida)' })}
-    <p class="pista">1 → no viaja · 2–9 → 2 m · 10–15 → 3 m · 16–20 → 4 m. Recogerlo cuesta una Acción Regular en CaC.</p>
+    <p class="nota">1 → no viaja · 2–9 → 2 m · 10–15 → 3 m · 16–20 → 4 m. Recogerlo cuesta una Acción Regular en CaC.</p>
   </div>
-  <footer class="m-pie"><button class="btn ghost" id="ar-atk">Resolver y atacar</button><button class="btn primario" id="ar-ok">Resolver</button></footer>`;
+  <footer class="m-pie"><button class="btn sutil" id="ar-atk">Resolver y atacar</button><button class="btn primario" id="ar-ok">Resolver</button></footer>`;
   const m = abrirModal(html, { clase: 'estrecho' });
   const resolver = (atacar) => {
     const r = leerDesafio(m);
@@ -456,7 +474,7 @@ export function usarHabilidad(c, h) {
     <div class="dos-inputs"><label>A<select id="hb-obj">${S().combatientes.map((o) => `<option value="${o.id}" ${o.id === c.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select></label><label>Turnos<input id="hb-t" type="number" placeholder="por defecto"></label></div>
   </div>
   <footer class="m-pie">
-    ${h.ataque || h.dado ? '<button class="btn ghost" id="hb-atk">⚔ Atacar con ella</button>' : ''}
+    ${h.ataque || h.dado ? '<button class="btn sutil" id="hb-atk">⚔ Atacar con ella</button>' : ''}
     <button class="btn primario" id="hb-ok">Usar (gasta acción y CD)</button>
   </footer>`;
   const m = abrirModal(html, { clase: 'estrecho' });
@@ -536,8 +554,7 @@ export function modalEstado(c) {
 
 on('rapido', (el) => {
   const id = el.dataset.id;
-  const inp = document.getElementById(`rp-${id}`);
-  const v = Math.round(num(inp?.value, 0));
+  const v = Math.round(el.cantidad ?? num(document.getElementById(`rp-${id}`)?.value, 0));
   if (!v) return toast('Escribe una cantidad', { tipo: 'aviso' });
   const modo = el.dataset.modo;
   update((s) => {
@@ -622,5 +639,5 @@ on('revivir', (el) =>
   }, 'revivir'),
 );
 on('dificultades', () => {
-  abrirModal(`${cabecera('Dificultades de desafío')}<div class="m-cuerpo"><ul class="lista-ref">${DIFICULTADES.map((d) => `<li><b>${d.nombre}</b><span>${d.n === 1 ? 'cualquier cosa menos 1' : `${d.min}+`}</span></li>`).join('')}</ul><p class="pista">1 natural: fallo crítico. 20 natural: éxito crítico. Ventaja (2d20k1) y Desventaja (2d20kl1) no se acumulan.</p></div>`, { clase: 'estrecho' });
+  abrirModal(`${cabecera('Dificultades de desafío')}<div class="m-cuerpo"><ul class="lista-ref">${DIFICULTADES.map((d) => `<li><b>${d.nombre}</b><span>${d.n === 1 ? 'cualquier cosa menos 1' : `${d.min}+`}</span></li>`).join('')}</ul><p class="nota">1 natural: fallo crítico. 20 natural: éxito crítico. Ventaja (2d20k1) y Desventaja (2d20kl1) no se acumulan.</p></div>`, { clase: 'estrecho' });
 });

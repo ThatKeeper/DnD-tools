@@ -66,8 +66,8 @@ export function chipComando(expr, { destino = '', etiqueta = '', veces = 1 } = {
   const err = validar(cmd);
   return `<span class="cmd ${err ? 'mal' : ''}" title="${esc(err || 'Comando para Rollem')}">
     ${etiqueta ? `<small>${esc(etiqueta)}</small>` : ''}<code>${esc(cmd)}</code>
-    <button type="button" class="ico" data-act="copiar" data-texto="${esc(cmd)}" title="Copiar comando" aria-label="Copiar comando">⧉</button>
-    ${destino ? `<button type="button" class="ico tirar" data-act="tirar-aqui" data-expr="${esc(expr)}" data-destino="${esc(destino)}" title="Tirar aquí" aria-label="Tirar aquí">🎲</button>` : ''}
+    <button type="button" class="cmd-b" data-act="copiar" data-texto="${esc(cmd)}" title="Copiar el comando para Discord">Copiar</button>
+    ${destino ? `<button type="button" class="cmd-b tirar" data-act="tirar-aqui" data-expr="${esc(expr)}" data-destino="${esc(destino)}" title="Tirar aquí con la misma notación">Tirar</button>` : ''}
   </span>`;
 }
 

@@ -1,4 +1,4 @@
-import { on, update, S } from '../app.js';
+import { app, on, update, S } from '../app.js';
 import { esc, abrirModal, cerrarModal, toast } from './util.js';
 import { porId, activo, uid } from '../state.js';
 import { STAT, TIPOS_ACCION } from '../rules.js';
@@ -64,12 +64,13 @@ export async function abrirCatalogo() {
           )
           .join('')}</ol>
       </section>`
-          : '<p class="pista">Sin resultados.</p>'
+          : '<p class="nota">Sin resultados.</p>'
       }
     </div>`;
   };
 
-  const m = abrirModal(pintar(), { clase: 'modal-catalogo' });
+  const vuelta = app.ui.fichaId;
+  const m = abrirModal(pintar(), { clase: 'modal-catalogo', alCerrar: () => vuelta && setTimeout(() => import('./ficha.js').then((f) => f.abrirFicha(vuelta))) });
   const repintar = () => {
     const pos = m.querySelector('#cl-f')?.selectionStart;
     m.innerHTML = pintar();

@@ -3,20 +3,39 @@ import { esc, iniciales, toast, abrirModal, cerrarModal, num, copiar } from './u
 import { BANDOS, porId, activo, statEfectiva, recalcularVida, uid, plantillaDe, nuevoCombatiente, CLAVE_PLANTILLAS, registrar } from '../state.js';
 import { STATS, STAT, TIPOS_DANO_LISTA, TIPOS_DANO, MAX_TIPOS_DANO, vidaMaxBase, TIPOS_ACCION, modDesafio } from '../rules.js';
 import { validar, comando } from '../dice.js';
-import { estadosHtml } from './panel.js';
+
+/** Abre la ficha de un combatiente para editarla. */
+export function abrirFicha(id, { enfocarNombre = false } = {}) {
+  app.ui.fichaId = id;
+  abrirModal(`<div id="ficha-cuerpo">${renderFicha(S())}</div>`, { clase: 'modal-ficha', alCerrar: () => (app.ui.fichaId = null) });
+  if (enfocarNombre) setTimeout(() => document.getElementById('ficha-nombre')?.select(), 40);
+}
+
+/** Repinta la ficha abierta tras un cambio, sin perder el campo en el que se estaba. */
+export function refrescarFicha(s) {
+  const el = document.getElementById('ficha-cuerpo');
+  if (!el || !app.ui.fichaId) return;
+  if (!porId(s, app.ui.fichaId)) return cerrarModal();
+  const foco = document.activeElement?.closest('#ficha-cuerpo') ? document.activeElement.id : null;
+  const scroll = el.closest('.modal')?.scrollTop;
+  el.innerHTML = renderFicha(s);
+  if (scroll != null) el.closest('.modal').scrollTop = scroll;
+  if (foco) document.getElementById(foco)?.focus();
+}
 
 export function renderFicha(s) {
-  const c = porId(s, s.seleccion) || activo(s);
-  if (!c) return '<div class="vacio"><p>Selecciona un combatiente en la lista o en el campo para ver y editar su ficha.</p><button class="btn primario" data-act="nuevo-combatiente">＋ Nuevo combatiente</button></div>';
+  const c = porId(s, app.ui.fichaId) || porId(s, s.seleccion) || activo(s);
+  if (!c) return '<div class="vacio"><p>Selecciona un combatiente en la lista o en el campo para ver y editar su ficha.</p><button class="btn primario" data-act="nuevo-combatiente">Añadir combatiente</button></div>';
   const b = BANDOS[c.bando] || BANDOS.neutral;
-  return `<div class="ficha" style="--bando:${b.color}">
+  return `<header class="m-cab"><h2>Ficha de ${esc(c.nombre)}</h2><button class="ico cerrar" data-act="cerrar-modal" aria-label="Cerrar">×</button></header>
+  <div class="ficha m-cuerpo" style="--tinta:${b.color}">
     <div class="f-cab">
-      <input class="f-retrato" value="${esc(c.retrato)}" maxlength="4" data-cambio="ficha" data-k="retrato" placeholder="${esc(iniciales(c.nombre))}" title="Emoji o iniciales para la ficha" aria-label="Icono">
+      <input id="fv-retrato" class="f-retrato" value="${esc(c.retrato)}" maxlength="4" data-cambio="ficha" data-k="retrato" placeholder="${esc(iniciales(c.nombre))}" title="Emoji o iniciales para la ficha" aria-label="Icono">
       <div class="f-nombre">
         <input id="ficha-nombre" value="${esc(c.nombre)}" data-cambio="ficha" data-k="nombre" aria-label="Nombre">
         <div class="bandos">${Object.entries(BANDOS).map(([k, v]) => `<button class="${c.bando === k ? 'on' : ''}" style="--c:${v.color}" data-act="ficha-bando" data-v="${k}">${v.nombre}</button>`).join('')}</div>
       </div>
-      <label class="f-nivel">Nivel<input type="number" min="0" max="20" value="${c.nivel || 0}" data-cambio="ficha" data-k="nivel" data-num></label>
+      <label class="f-nivel">Nivel<input id="fv-nivel" type="number" min="0" max="20" value="${c.nivel || 0}" data-cambio="ficha" data-k="nivel" data-num></label>
     </div>
 
     <section class="bloque">
@@ -27,7 +46,7 @@ export function renderFicha(s) {
           <label for="st-${x.k}">${x.abbr}</label>
           <input id="st-${x.k}" type="number" min="0" max="99" value="${c.stats[x.k]}" data-cambio="ficha" data-k="stats.${x.k}" data-num>
           ${ef !== c.stats[x.k] ? `<small class="ef ${ef < c.stats[x.k] ? 'baja' : 'sube'}" title="Valor con estados">${ef}</small>` : `<small class="mod">+${modDesafio(c.stats[x.k])}</small>`}
-          <input class="bono ${c.bonos?.[x.k] && validar(`1d2+${String(c.bonos[x.k]).replace(/^\+/, '')}`) ? 'mal' : ''}" value="${esc(c.bonos?.[x.k] || '')}" data-cambio="ficha" data-k="bonos.${x.k}" placeholder="bonos" title="Dados o fijos extra para ${x.nombre} (p. ej. 1d5 o +3). Se suman a sus tiradas.">
+          <input id="bo-${x.k}" class="bono ${c.bonos?.[x.k] && validar(`1d2+${String(c.bonos[x.k]).replace(/^\+/, '')}`) ? 'mal' : ''}" value="${esc(c.bonos?.[x.k] || '')}" data-cambio="ficha" data-k="bonos.${x.k}" placeholder="bonos" title="Dados o fijos extra para ${x.nombre} (p. ej. 1d5 o +3). Se suman a sus tiradas.">
         </div>`;
       }).join('')}</div>
     </section>
@@ -35,11 +54,11 @@ export function renderFicha(s) {
     <section class="bloque">
       <h3>Vida y defensa</h3>
       <div class="rejilla-3">
-        <label>Vida<input type="number" value="${c.vida}" data-cambio="ficha" data-k="vida" data-num></label>
-        <label>Vida máx. ${c.vidaMaxManual ? '<button class="ico" data-act="vida-auto" title="Volver a CON × 5">↺</button>' : `<small>CON×5</small>`}<input type="number" value="${c.vidaMax}" data-cambio="ficha" data-k="vidaMax" data-num></label>
-        <label>Sobrearmadura<input type="number" value="${c.sobrearmadura}" data-cambio="ficha" data-k="sobrearmadura" data-num></label>
-        <label title="Joyería, armaduras… se resta al daño total recibido">Reducción de daño<input type="number" value="${c.reduccion || 0}" data-cambio="ficha" data-k="reduccion" data-num></label>
-        <label title="Rango de las magias de Arcano y Carisma">Alcance de magia (m)<input type="number" min="0" value="${c.alcanceMagia ?? 2}" data-cambio="ficha" data-k="alcanceMagia" data-num></label>
+        <label>Vida<input id="fv-vida" type="number" value="${c.vida}" data-cambio="ficha" data-k="vida" data-num></label>
+        <label title="${c.vidaMaxManual ? 'Fijada a mano' : 'Constitución × 5'}">Vida máxima${c.vidaMaxManual ? ' <button type="button" class="enlace" data-act="vida-auto">usar CON × 5</button>' : ''}<input id="fv-max" type="number" value="${c.vidaMax}" data-cambio="ficha" data-k="vidaMax" data-num></label>
+        <label>Sobrearmadura<input id="fv-sa" type="number" value="${c.sobrearmadura}" data-cambio="ficha" data-k="sobrearmadura" data-num></label>
+        <label title="Joyería, armaduras… se resta al daño total recibido">Reducción de daño<input id="fv-red" type="number" value="${c.reduccion || 0}" data-cambio="ficha" data-k="reduccion" data-num></label>
+        <label title="Rango de las magias de Arcano y Carisma">Alcance de magia (m)<input id="fv-alc" type="number" min="0" value="${c.alcanceMagia ?? 2}" data-cambio="ficha" data-k="alcanceMagia" data-num></label>
       </div>
       <label class="chk"><input type="checkbox" ${c.bestiaOMaldito ? 'checked' : ''} data-cambio="ficha" data-k="bestiaOMaldito" data-bool> Criatura del Bestiario o con Maldición <small>(Anómalo ×2, Sagrado)</small></label>
       <label class="chk"><input type="checkbox" ${c.reglaCaida ? 'checked' : ''} data-cambio="ficha" data-k="reglaCaida" data-bool> A 0 PV cae y tiene 2 turnos para ser curado <small>(si no, muere al llegar a 0)</small></label>
@@ -52,30 +71,25 @@ export function renderFicha(s) {
     </section>
 
     <section class="bloque">
-      <h3>Clases <button class="btn mini" data-act="abrir-clases">📚 Catálogo</button></h3>
-      ${(c.clases || []).length ? `<ul class="clases-f">${c.clases.map((k, i) => `<li><b>${esc(k.nombre)}</b><span>Tier ${k.tier}</span><button class="ico" data-act="quitar-clase" data-i="${i}" title="Quitar clase y sus habilidades">✕</button></li>`).join('')}</ul>` : '<p class="pista">Añade clases del catálogo para cargar sus habilidades con su CD, o créalas a mano abajo.</p>'}
+      <h3>Clases <button class="enlace" data-act="abrir-clases">Elegir del catálogo</button></h3>
+      ${(c.clases || []).length ? `<ul class="clases-f">${c.clases.map((k, i) => `<li><b>${esc(k.nombre)}</b><span>Tier ${k.tier}</span><button class="ico" data-act="quitar-clase" data-i="${i}" title="Quitar clase y sus habilidades">✕</button></li>`).join('')}</ul>` : '<p class="nota">Añade clases del catálogo para cargar sus habilidades con su CD, o créalas a mano abajo.</p>'}
     </section>
 
     <section class="bloque">
-      <h3>Habilidades <button class="btn mini" data-act="nueva-hab">＋ Nueva</button></h3>
-      ${(c.habilidades || []).length ? `<ul class="habs-f">${c.habilidades.map((h) => habFila(h)).join('')}</ul>` : '<p class="pista">Sin habilidades.</p>'}
+      <h3>Habilidades <button class="enlace" data-act="nueva-hab">Crear habilidad</button></h3>
+      ${(c.habilidades || []).length ? `<ul class="habs-f">${c.habilidades.map((h) => habFila(h)).join('')}</ul>` : '<p class="nota">Sin habilidades.</p>'}
     </section>
 
-    <section class="bloque">
-      <h3>Estados</h3>
-      ${estadosHtml(c)}
-      <button class="btn mini" data-act="add-estado" data-id="${c.id}">＋ Estado</button>
-    </section>
 
     <section class="bloque">
       <h3>Notas</h3>
-      <textarea rows="3" data-cambio="ficha" data-k="notas" placeholder="Equipo, inventario, tácticas…">${esc(c.notas || '')}</textarea>
+      <textarea id="fv-notas" rows="3" data-cambio="ficha" data-k="notas" placeholder="Equipo, inventario, tácticas…">${esc(c.notas || '')}</textarea>
     </section>
 
     <div class="f-pie">
-      <button class="btn" data-act="guardar-plantilla">💾 Guardar como plantilla</button>
-      <button class="btn ghost" data-act="duplicar">⧉ Duplicar</button>
-      <button class="btn ghost rojo" data-act="eliminar">🗑 Quitar del encuentro</button>
+      <button class="btn" data-act="guardar-plantilla">Guardar como plantilla</button>
+      <button class="btn sutil" data-act="duplicar">Duplicar</button>
+      <button class="btn sutil rojo" data-act="eliminar">Quitar del encuentro</button>
     </div>
   </div>`;
 }
@@ -93,7 +107,7 @@ function habFila(h) {
 
 const sel = () => {
   const s = S();
-  return porId(s, s.seleccion) || activo(s);
+  return porId(s, app.ui.fichaId) || porId(s, s.seleccion) || activo(s);
 };
 
 onCambio('ficha', (el) => {
@@ -221,7 +235,8 @@ function modalHabilidad(h = null) {
     <label>Descripción<textarea id="hb-txt" rows="5">${esc(x.texto || '')}</textarea></label>
   </div>
   <footer class="m-pie"><button class="btn primario" id="hb-ok">Guardar</button></footer>`;
-  const m = abrirModal(html, { clase: 'estrecho' });
+  const vuelta = app.ui.fichaId;
+  const m = abrirModal(html, { clase: 'estrecho', alCerrar: () => vuelta && setTimeout(() => abrirFicha(vuelta)) });
   m.querySelector('#hb-ok').onclick = () => {
     const dado = m.querySelector('#hb-dado').value.trim();
     if (dado && validar(dado.startsWith('+') ? `1d2${dado}` : dado)) return toast(`Dado no válido: ${validar(dado)}`, { tipo: 'aviso' });

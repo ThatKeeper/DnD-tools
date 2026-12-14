@@ -22,13 +22,13 @@ function abrirMenu() {
     <div class="menu-acciones">
       <button class="btn" data-act="enc-guardar">💾 Guardar «${esc(s.nombre)}»</button>
       <button class="btn" data-act="enc-nuevo">✚ Nuevo encuentro</button>
-      <button class="btn ghost" data-act="enc-exportar">⇩ Exportar JSON</button>
-      <label class="btn ghost">⇧ Importar JSON<input type="file" accept="application/json,.json" id="enc-import" hidden></label>
-      <button class="btn ghost" data-act="cargar-demo">🎭 Encuentro de ejemplo</button>
+      <button class="btn sutil" data-act="enc-exportar">⇩ Exportar JSON</button>
+      <label class="btn sutil">⇧ Importar JSON<input type="file" accept="application/json,.json" id="enc-import" hidden></label>
+      <button class="btn sutil" data-act="cargar-demo">🎭 Encuentro de ejemplo</button>
     </div>
     <h3>Guardados en este navegador</h3>
-    ${enc.length ? `<ul class="lista-guardados">${enc.map((e, i) => `<li><div><b>${esc(e.nombre)}</b><small>${e.datos.combatientes.length} combatientes · ${new Date(e.t).toLocaleString('es')}</small></div><button class="btn mini" data-act="enc-cargar" data-i="${i}">Cargar</button><button class="ico" data-act="enc-borrar" data-i="${i}" title="Borrar">✕</button></li>`).join('')}</ul>` : '<p class="pista">Guarda encuentros preparados (por ejemplo, las criaturas de una misión) para cargarlos en la sesión.</p>'}
-    <p class="pista">Los datos se guardan en este navegador. Exporta una copia antes de limpiar los datos del sitio o cambiar de dispositivo.</p>
+    ${enc.length ? `<ul class="lista-guardados">${enc.map((e, i) => `<li><div><b>${esc(e.nombre)}</b><small>${e.datos.combatientes.length} combatientes · ${new Date(e.t).toLocaleString('es')}</small></div><button class="btn mini" data-act="enc-cargar" data-i="${i}">Cargar</button><button class="ico" data-act="enc-borrar" data-i="${i}" title="Borrar">✕</button></li>`).join('')}</ul>` : '<p class="nota">Guarda encuentros preparados (por ejemplo, las criaturas de una misión) para cargarlos en la sesión.</p>'}
+    <p class="nota">Los datos se guardan en este navegador. Exporta una copia antes de limpiar los datos del sitio o cambiar de dispositivo.</p>
   </div>`;
   const m = abrirModal(html, { clase: 'estrecho' });
   m.querySelector('#enc-import').addEventListener('change', async (e) => {
@@ -104,7 +104,7 @@ function abrirPlantillas() {
           <button class="btn mini" data-act="pl-anadir" data-i="${i}">Añadir</button><button class="ico" data-act="pl-borrar" data-i="${i}" title="Borrar plantilla">✕</button></li>`,
             )
             .join('')}</ul>`
-        : '<p class="pista">Aún no hay plantillas. Abre la ficha de un combatiente y pulsa «Guardar como plantilla» para reutilizar PJ y bestias.</p>'
+        : '<p class="nota">Aún no hay plantillas. Abre la ficha de un combatiente y pulsa «Guardar como plantilla» para reutilizar PJ y bestias.</p>'
     }
   </div>`;
   abrirModal(html, { clase: 'estrecho' });
@@ -209,7 +209,6 @@ on('cargar-demo', () => {
     mk({ nombre: 'Goblin arquero', retrato: '🏹', bando: 'enemigo', stats: { fue: 6, con: 6, int: 6, arc: 2, car: 3, des: 14 }, tiposDano: ['toxico'], pos: { x: 4, y: 2 } }),
     mk({ nombre: 'Lobo sombrío', retrato: '🐺', bando: 'enemigo', bestiaOMaldito: true, stats: { fue: 16, con: 10, int: 4, arc: 2, car: 2, des: 16 }, tiposDano: ['sangrado'], pos: { x: 1, y: -2 }, sobrearmadura: 8 }),
   ];
-  s.vista = 'ambos';
   s.modoDistancia = 'cuadricula';
   s.seleccion = s.combatientes[0].id;
   registrar(s, 'Encuentro de ejemplo cargado. Tira la iniciativa y pulsa «Comenzar combate».', { tipo: 'info' });

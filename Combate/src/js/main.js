@@ -1,12 +1,13 @@
 import { app, on } from './app.js';
 import { crearStore, activo, porId } from './state.js';
-import { esc, copiar, toast, cerrarModal, modalAbierto, tirarAqui } from './ui/util.js';
-import { renderOrden } from './ui/orden.js';
-import { renderCampo, activarArrastre } from './ui/campo.js';
-import { renderPanel, tirarConsola } from './ui/panel.js';
+import { esc, copiar, toast, cerrarModal, modalAbierto, tirarAqui, num } from './ui/util.js';
+import { renderPista } from './ui/pista.js';
+import { renderMesa, activarMesa } from './ui/mesa.js';
+import { renderPanel, abrirHistorial } from './ui/panel.js';
+import { tirarConsola, abrirDados } from './ui/dados.js';
 import { abrirAtaque, ataqueAbierto } from './ui/ataque.js';
+import { refrescarFicha } from './ui/ficha.js';
 import './ui/acciones.js';
-import './ui/ficha.js';
 import './ui/clases.js';
 import './ui/menu.js';
 
@@ -19,22 +20,24 @@ function renderBarra(s) {
   const el = document.getElementById('barra');
   el.innerHTML = `
     <div class="b-enc">
-      <button class="b-nombre" data-act="renombrar" title="Renombrar encuentro">${esc(s.nombre)} <span>✎</span></button>
-      ${s.iniciado ? `<span class="b-ronda">Ronda <b>${s.ronda}</b></span><span class="b-turno">Turno de <b>${esc(c?.nombre || '—')}</b></span>` : '<span class="b-prep">Preparación</span>'}
+      <button class="b-nombre" data-act="renombrar" title="Cambiar el nombre del encuentro">${esc(s.nombre)}</button>
+      ${s.iniciado ? `<p class="b-estado">Ronda ${s.ronda}. Turno de <b>${esc(c?.nombre || 'nadie')}</b></p>` : '<p class="b-estado">Preparando el encuentro</p>'}
     </div>
     <div class="b-acc">
-      <button class="ico-b" data-act="deshacer" title="Deshacer (Ctrl+Z)" ${app.store.puedeDeshacer() ? '' : 'disabled'}>↶</button>
-      <button class="ico-b" data-act="rehacer" title="Rehacer (Ctrl+Y)" ${app.store.puedeRehacer() ? '' : 'disabled'}>↷</button>
-      <button class="ico-b" data-act="menu" title="Encuentros, exportar e importar">☰</button>
+      <button class="ico" data-act="deshacer" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" ${app.store.puedeDeshacer() ? '' : 'disabled'}>↶</button>
+      <button class="ico" data-act="rehacer" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" ${app.store.puedeRehacer() ? '' : 'disabled'}>↷</button>
+      <button class="btn sutil" data-act="abrir-dados" title="Dados (D)">Dados</button>
+      <button class="btn sutil" data-act="menu">Encuentros</button>
+      <button class="btn sutil" data-act="atajos" aria-label="Atajos de teclado" title="Atajos de teclado">?</button>
       ${
         s.iniciado
-          ? `<button class="btn ghost" data-act="terminar">Terminar</button><button class="btn primario" data-act="siguiente" title="Siguiente turno (N)">Siguiente turno ▸</button>`
-          : `<button class="btn primario" data-act="iniciar" ${s.combatientes.some((x) => x.iniciativa != null) ? '' : 'disabled'} title="Necesita al menos una iniciativa">⚔ Comenzar combate</button>`
+          ? `<button class="btn sutil" data-act="terminar">Terminar</button><button class="btn primario" data-act="siguiente" title="Siguiente turno (N)">Siguiente turno</button>`
+          : `<button class="btn primario" data-act="iniciar" ${s.combatientes.some((x) => x.iniciativa != null) ? '' : 'disabled'} title="Hace falta al menos una iniciativa">Empezar combate</button>`
       }
     </div>`;
 }
 
-app.renderers = [renderBarra, renderOrden, renderCampo, renderPanel];
+app.renderers = [renderBarra, renderPista, renderMesa, renderPanel, refrescarFicha];
 app.store.subscribe(() => app.render());
 
 /* ---------- Delegación de eventos ---------- */
@@ -56,11 +59,20 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('submit', (e) => {
-  const f = e.target.closest('[data-form="dados"]');
+  const f = e.target.closest('[data-form]');
   if (!f) return;
   e.preventDefault();
-  const v = f.querySelector('#dc-expr').value.trim();
-  if (v) tirarConsola(v);
+  if (f.dataset.form === 'dados') {
+    const v = f.querySelector('#dc-expr').value.trim();
+    if (v) tirarConsola(v);
+  }
+  if (f.dataset.form === 'vida') {
+    const boton = e.submitter?.closest('[data-act]') ? null : e.submitter;
+    const modo = boton?.value || 'dano';
+    const cant = Math.round(num(f.elements.n.value, 0));
+    if (!cant) return toast('Escribe una cantidad', { tipo: 'aviso' });
+    app.handlers.rapido({ dataset: { id: f.dataset.id, modo }, cantidad: cant });
+  }
 });
 
 on('cerrar-modal', () => cerrarModal());
@@ -125,36 +137,32 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'n' && s.iniciado) app.handlers.siguiente();
   else if (k === 'a' && s.iniciado) abrirAtaque();
-  else if (k === 't') setTab('turno');
-  else if (k === 'f') setTab('ficha');
-  else if (k === 'r') setTab('registro');
-  else if (k === 'd') setTab('dados');
+  else if (k === 'd') abrirDados();
+  else if (k === 'h') abrirHistorial();
+  else if (k === 'e' && s.seleccion) app.handlers['abrir-ficha']({ dataset: { id: s.seleccion } });
   else if (k === '?') app.handlers.atajos();
 });
-
-function setTab(t) {
-  app.ui.tab = t;
-  app.render();
-}
 
 on('atajos', () => {
   import('./ui/util.js').then(({ abrirModal }) =>
     abrirModal(
       `<header class="m-cab"><h2>Atajos de teclado</h2><button class="ico cerrar" data-act="cerrar-modal" aria-label="Cerrar">✕</button></header>
-    <div class="m-cuerpo"><ul class="lista-ref">
-      <li><b><kbd>N</kbd></b><span>Siguiente turno</span></li>
-      <li><b><kbd>A</kbd></b><span>Atacar con quien tiene el turno</span></li>
-      <li><b><kbd>T</kbd> <kbd>F</kbd> <kbd>R</kbd> <kbd>D</kbd></b><span>Turno · Ficha · Registro · Dados</span></li>
-      <li><b><kbd>Ctrl</kbd>+<kbd>Z</kbd></b><span>Deshacer (también <kbd>Ctrl</kbd>+<kbd>Y</kbd> para rehacer)</span></li>
-      <li><b><kbd>Enter</kbd></b><span>Aplicar el resultado de un ataque</span></li>
-      <li><b><kbd>Esc</kbd></b><span>Cerrar ventana o cancelar movimiento</span></li>
-    </ul><p class="pista">Arrastra cualquier ficha en el campo para recolocarla sin gastar acciones.</p></div>`,
+    <div class="m-cuerpo"><dl class="ref">
+      <dt><kbd>N</kbd></dt><dd>Siguiente turno</dd>
+      <dt><kbd>A</kbd></dt><dd>Atacar con quien tiene el turno</dd>
+      <dt><kbd>D</kbd></dt><dd>Dados</dd>
+      <dt><kbd>H</kbd></dt><dd>Historial</dd>
+      <dt><kbd>E</kbd></dt><dd>Editar la ficha seleccionada</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Deshacer y rehacer</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Aplicar el resultado de un ataque</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Cerrar la ventana o cancelar un movimiento</dd>
+    </dl><p class="nota">Pulsa una ficha para medir las distancias desde ella. Arrástrala para recolocarla sin gastar acciones.</p></div>`,
       { clase: 'estrecho' },
     ),
   );
 });
 
-activarArrastre();
+activarMesa();
 app.render();
 
 // Selección por defecto
